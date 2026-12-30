@@ -1,0 +1,7 @@
+# Nothing secret belongs in this repo. Guard against accidents:
+*.lic
+*.pem
+*.key
+passwords*
+secrets*
+.env
