@@ -12,8 +12,9 @@
 
 ![Detections](https://img.shields.io/badge/Validated%20detections-3-success)
 ![Techniques](https://img.shields.io/badge/ATT%26CK%20techniques-3-orange)
-![Dashboard](https://img.shields.io/badge/Dashboard%20panels-6-blueviolet)
+![Dashboard](https://img.shields.io/badge/Dashboard%20panels-8-blueviolet)
 ![Data sources](https://img.shields.io/badge/Log%20sources-3-blue)
+![Evidence](https://img.shields.io/badge/Evidence-screenshots%20%2B%20report-success)
 
 ---
 
@@ -53,7 +54,7 @@ flowchart LR
     subgraph SPL["Splunk Enterprise 9.3 (Docker)"]
         IDX["index=main"]
         DET["Scheduled detections<br/>T1053.005 / T1136.001 / T1087.001"]
-        DASH["Monitoring dashboard<br/>6 panels"]
+        DASH["Monitoring dashboard<br/>8 panels"]
         IDX --> DET --> DASH
     end
 
@@ -112,23 +113,59 @@ index=main EventCode=1
 | bin _time span=5m
 | stats dc(Image) AS distinct_tools count AS runs
         values(CommandLine) AS commands by _time host
-| where runs>=3
+| where distinct_tools>=3
 ```
 
-Alerting on the *pattern* instead of the command is the difference between an alert
-an analyst keeps and one they mute. Per-detection logic, validation output, and
-tuning notes: [`docs/03-detections.md`](docs/03-detections.md).
+It fires only when **three or more distinct** discovery tools run in the same
+5-minute window, so a single `net user` or a script that reruns one tool stays
+quiet. Alerting on the *pattern* instead of the command is the difference between
+an alert an analyst keeps and one they mute. Per-detection logic, validation
+output, and tuning notes: [`docs/03-detections.md`](docs/03-detections.md).
+
+All three techniques were executed on the **Windows 11 VM (host `TEST1234`)** with
+Atomic Red Team; the Kali attacker phase is still on the [roadmap](#roadmap).
+
+---
+
+## Validation & evidence
+
+Every detection was validated end to end: execute the technique on the Windows VM
+-> confirm the telemetry in Splunk -> confirm the search matches -> confirm the
+scheduled alert fires. Full write-up: [`docs/investigation-report.md`](docs/investigation-report.md).
+
+| # | Detection | ATT&CK | Executed on | Telemetry confirmed | Search match | Alert fired |
+|---|-----------|--------|-------------|:---:|:---:|:---:|
+| 1 | Scheduled Task Created | T1053.005 | Windows 11 (`TEST1234`) | :white_check_mark: | :white_check_mark: | :white_check_mark: (High) |
+| 2 | Local Account Created | T1136.001 | Windows 11 (`TEST1234`) | :white_check_mark: | :white_check_mark: | :white_check_mark: (Critical) |
+| 3 | Account Discovery Burst | T1087.001 | Windows 11 (`TEST1234`) | :white_check_mark: | :white_check_mark: | :white_check_mark: (Medium) |
+
+**Live monitoring dashboard**
+
+![Detection dashboard](docs/images/dashboard.jpg)
+
+**All three alerts firing automatically**
+
+![Triggered alerts](docs/images/triggered-alerts.jpg)
+
+**Signal vs. noise** — the burst rule only fires when 3+ distinct discovery tools
+run in a 5-minute window; ordinary one- or two-tool activity is ignored:
+
+![Benign comparison](docs/images/benign-comparison.jpg)
+
+More evidence (log collection, the matching Sysmon event, Atomic test execution,
+and cleanup) is in [`docs/investigation-report.md`](docs/investigation-report.md)
+and [`docs/images/`](docs/images).
 
 ---
 
 ## Dashboard
 
 A monitoring dashboard ([`dashboards/detection_lab.xml`](dashboards/detection_lab.xml))
-sits on top of the detections, with six panels:
+sits on top of the detections, with eight panels:
 
-- **Ingest health**  -  total events, process creations, detection hits
+- **Three stat tiles** — events ingested, process creations, and detection matches (all three detections)
 - **Sysmon telemetry volume** over time, by event type
-- **One live panel per detection** (T1053.005 / T1136.001 / T1087.001)
+- **One live table per detection** (T1053.005 / T1136.001 / T1087.001)
 - **Top parent -> child process pairs** (a threat-hunting aid)
 
 ---
@@ -161,10 +198,10 @@ Full step-by-step in [`docs/02-lab-setup.md`](docs/02-lab-setup.md). In short:
 
 - [x] Pipeline: Sysmon -> Universal Forwarder -> Splunk
 - [x] 3 validated ATT&CK detections + monitoring dashboard
+- [x] End-to-end validation with screenshot evidence + an investigation report
 - [ ] **Attacker phase** from Kali on an isolated segment  -  brute force (T1110 / Security 4625), network discovery (T1046)
 - [ ] **Tuning pass**  -  baseline normal activity, measure and trim false positives
 - [ ] Port detections to [Sigma](https://github.com/SigmaHQ/sigma) for SIEM portability
-- [ ] Incident-response walkthrough: take one alert and investigate end to end
 
 Details: [`docs/04-roadmap.md`](docs/04-roadmap.md)
 

@@ -79,17 +79,22 @@ index=main EventCode=1
 | stats dc(Image) AS distinct_tools count AS runs
         values(Image) AS tools values(CommandLine) AS commands
         by _time host
-| where runs>=3
+| where distinct_tools>=3
 ```
 
-**Validation.** Atomic tests under `T1087.001` (enumerate accounts via CMD,
-enumerate logged-on users) were executed in sequence. Within a single 5-minute
-bucket the detection observed multiple discovery tools and many runs, and fired;
-isolated single commands outside a burst did not.
+The condition keys on **distinct tools**, not raw executions, so a script that
+reruns one tool several times does not trip it — only a genuine multi-tool burst
+does.
 
-**Tuning notes.** The `runs>=3` threshold and the `5m` window are the two knobs.
-Baseline a quiet host first, then raise the threshold or require a minimum number
-of *distinct* tools (`distinct_tools`) if a particular admin workflow trips it.
+**Validation.** Atomic tests under `T1087.001` (enumerate accounts via CMD,
+enumerate logged-on users) were executed on the Windows VM (`TEST1234`). Within a
+single 5-minute bucket the detection observed **4 distinct tools / 13 runs** and
+fired; normal windows with 1–2 tools did not (see
+[`investigation-report.md`](investigation-report.md) for the side-by-side).
+
+**Tuning notes.** The `distinct_tools>=3` threshold and the `5m` window are the two
+knobs. Baseline a quiet host first; if a particular admin or inventory workflow
+trips it, allow-list that parent process rather than loosening the behavior.
 
 ---
 

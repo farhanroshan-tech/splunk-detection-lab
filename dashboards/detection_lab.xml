@@ -17,9 +17,9 @@
       </single>
     </panel>
     <panel>
-      <title>Detection hits</title>
+      <title>Detection matches (24h)</title>
       <single>
-        <search><query>index=main (EventCode=4720) OR (EventCode=1 Image="*\\schtasks.exe" CommandLine="*/create*") | stats count</query><earliest>-24h</earliest><latest>now</latest></search>
+        <search><query>index=main EventCode=1 Image="*\\schtasks.exe" CommandLine="*/create*" | stats count | union [search index=main EventCode=4720 | stats count] [search index=main EventCode=1 (Image="*\\net.exe" OR Image="*\\net1.exe" OR Image="*\\quser.exe" OR Image="*\\whoami.exe") | bin _time span=5m | stats dc(Image) as dt count as rc by _time host | where dt&gt;=3 | stats count] | stats sum(count) as count</query><earliest>-24h</earliest><latest>now</latest></search>
         <option name="drilldown">none</option>
         <option name="useColors">1</option>
         <option name="rangeColors">["0x53a051","0xdc4e41"]</option>
@@ -56,7 +56,7 @@
     <panel>
       <title>T1087.001 - Account Discovery Burst</title>
       <table>
-        <search><query>index=main EventCode=1 (Image="*\\net.exe" OR Image="*\\net1.exe" OR Image="*\\quser.exe" OR Image="*\\whoami.exe") | bin _time span=5m | stats dc(Image) AS tools count AS runs by _time host | where runs&gt;=3 | sort -_time</query><earliest>-24h</earliest><latest>now</latest></search>
+        <search><query>index=main EventCode=1 (Image="*\\net.exe" OR Image="*\\net1.exe" OR Image="*\\quser.exe" OR Image="*\\whoami.exe") | bin _time span=5m | stats dc(Image) AS tools count AS runs by _time host | where tools&gt;=3 | sort -_time</query><earliest>-24h</earliest><latest>now</latest></search>
       </table>
     </panel>
   </row>

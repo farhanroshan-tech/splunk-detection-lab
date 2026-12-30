@@ -5,5 +5,5 @@ index=main EventCode=1
 | stats dc(Image) AS distinct_tools count AS runs
         values(Image) AS tools values(CommandLine) AS commands
         by _time host
-| where runs>=3
+| where distinct_tools>=3
 | sort -_time
