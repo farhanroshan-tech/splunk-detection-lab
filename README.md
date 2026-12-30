@@ -1,136 +1,180 @@
-# Windows Endpoint Detection Lab (Splunk + Sysmon)
+# Windows Endpoint Detection Lab  -  Splunk + Sysmon
 
-A self-contained blue-team lab for writing and validating endpoint detections.
-Windows telemetry is generated with [Sysmon](https://learn.microsoft.com/sysinternals/downloads/sysmon),
-shipped to **Splunk Enterprise** by a Universal Forwarder, and turned into
-ATT&CK-mapped detections and a monitoring dashboard. Adversary behavior is
-simulated with [Atomic Red Team](https://github.com/redcanaryco/atomic-red-team).
+> A hands-on blue-team lab that practices the full detection-engineering loop:
+> **generate an attack -> confirm the telemetry -> write a detection -> validate it fires -> tune out the noise.**
 
-The goal of the project is not to stand up tools — it is to practice the
-detection-engineering loop end to end: **generate a technique → confirm the
-telemetry → write a detection → validate it fires → tune out the noise.**
+![Splunk](https://img.shields.io/badge/SIEM-Splunk%20Enterprise%209.3-success)
+![Sysmon](https://img.shields.io/badge/Sensor-Sysmon-blue)
+![Atomic Red Team](https://img.shields.io/badge/Emulation-Atomic%20Red%20Team-red)
+![MITRE ATT&CK](https://img.shields.io/badge/Mapped%20to-MITRE%20ATT%26CK-orange)
+![Docker](https://img.shields.io/badge/Runtime-Docker-blue)
+![Platform](https://img.shields.io/badge/Host-VMware%20Fusion-lightgrey)
+
+![Detections](https://img.shields.io/badge/Validated%20detections-3-success)
+![Techniques](https://img.shields.io/badge/ATT%26CK%20techniques-3-orange)
+![Dashboard](https://img.shields.io/badge/Dashboard%20panels-6-blueviolet)
+![Data sources](https://img.shields.io/badge/Log%20sources-3-blue)
+
+---
+
+## Overview
+
+Investigating alerts is only half of a SOC role. The other half is building the
+detections in the first place: taking a known attacker behavior, finding the
+evidence it leaves, and writing something that catches it **without burying the
+analyst in false positives.**
+
+This lab is a place to practice exactly that. Windows telemetry is generated with
+[Sysmon](https://learn.microsoft.com/sysinternals/downloads/sysmon), shipped to
+**Splunk Enterprise** by a Universal Forwarder, and turned into ATT&CK-mapped
+detections and a monitoring dashboard. Attacks are emulated with
+[Atomic Red Team](https://github.com/redcanaryco/atomic-red-team), and every
+detection here was validated by running the technique and watching the event land
+in Splunk.
 
 ---
 
 ## Architecture
 
-```
-            VMware Fusion (Apple Silicon host)
-  ┌─────────────────────────┐      ┌─────────────────────────┐
-  │   Windows 11 (victim)     │      │   Kali Linux (attacker)   │
-  │                           │      │                           │
-  │  Sysmon  ─┐               │      │  Atomic Red Team driver   │
-  │  Security │ Windows logs  │      │  network tooling          │
-  │  System   │               │      │                           │
-  │  Universal Forwarder ─────┼──────┼──► (same NAT segment)      │
-  └───────────┼──────────────┘      └──────────────────────────┘
-              │ TCP 9997
-              ▼
-  ┌──────────────────────────┐
-  │  Splunk Enterprise 9.3    │   Docker container on the host
-  │  (index=main)             │   (x86 image via Rosetta)
-  │                           │
-  │  • detections (alerts)    │
-  │  • monitoring dashboard   │
-  └──────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph WIN["Windows 11  -  Monitored Endpoint"]
+        SYS["Sysmon<br/>EID 1 / 3 / 11"]
+        SEC["Windows Security log<br/>4720 / 4625"]
+        UF["Universal Forwarder"]
+        SYS --> UF
+        SEC --> UF
+    end
+
+    subgraph KALI["Kali Linux  -  Attacker"]
+        ART["Atomic Red Team<br/>adversary emulation"]
+    end
+
+    subgraph SPL["Splunk Enterprise 9.3 (Docker)"]
+        IDX["index=main"]
+        DET["Scheduled detections<br/>T1053.005 / T1136.001 / T1087.001"]
+        DASH["Monitoring dashboard<br/>6 panels"]
+        IDX --> DET --> DASH
+    end
+
+    UF -->|"TCP 9997"| IDX
+    ART -.->|"executes techniques"| WIN
 ```
 
-| Component | Role | Notes |
-|-----------|------|-------|
-| Windows 11 | Monitored endpoint | Sysmon + Windows Security/System logs |
-| Kali Linux | Attacker host | Reaches the endpoint on the internal segment |
-| Splunk Enterprise 9.3 | SIEM / analytics | Runs in Docker; config + data on named volumes so detections survive a rebuild |
-| Universal Forwarder | Log shipper | Forwards Sysmon + Security + System to TCP 9997 |
-| Sysmon | Endpoint sensor | SwiftOnSecurity configuration |
-| Atomic Red Team | Adversary emulation | Executes ATT&CK techniques to test detections |
+*All three VMs run on VMware Fusion on a MacBook Pro; Windows telemetry is forwarded to Splunk over TCP 9997.*
 
-See [`docs/01-architecture.md`](docs/01-architecture.md) for the detailed data flow and
-[`docs/02-lab-setup.md`](docs/02-lab-setup.md) for how the lab is built.
+| Component | Role |
+|-----------|------|
+| **Windows 11** | Monitored endpoint  -  Sysmon + Windows Security/System logs |
+| **Kali Linux** | Attacker host on the same internal segment |
+| **Splunk Enterprise 9.3** | SIEM / analytics, in Docker; config + data on named volumes so detections survive a rebuild |
+| **Universal Forwarder** | Ships Sysmon + Security + System logs to TCP 9997 |
+| **Sysmon** | Endpoint sensor (SwiftOnSecurity config) |
+| **Atomic Red Team** | Adversary emulation to test detections |
+
+Full data flow: [`docs/01-architecture.md`](docs/01-architecture.md) / Build steps: [`docs/02-lab-setup.md`](docs/02-lab-setup.md)
+
+---
+
+## Skills demonstrated
+
+| Area | Tools / techniques |
+|------|--------------------|
+| SIEM & log analysis | Splunk, SPL, `index=main`, scheduled alerts |
+| Endpoint telemetry | Sysmon (EID 1/3/11), Windows Security (4720/4625) & System logs |
+| Detection engineering | Behavior-based SPL, thresholds, false-positive tuning |
+| Adversary emulation | Atomic Red Team, MITRE ATT&CK mapping |
+| Infrastructure | Docker, VMware Fusion, Universal Forwarder, named volumes |
 
 ---
 
 ## Detections
 
-Each detection is written as a saved search / scheduled alert in Splunk and is
-mapped to MITRE ATT&CK. The full SPL for each lives in [`detections/`](detections),
-and the alert objects are captured in
-[`detections/savedsearches.conf`](detections/savedsearches.conf).
+Each detection is a scheduled Splunk alert, mapped to MITRE ATT&CK and validated
+against a real executed technique. Full SPL is in [`detections/`](detections);
+the alert objects are in [`detections/savedsearches.conf`](detections/savedsearches.conf).
 
-| # | Detection | ATT&CK | Data source | Core idea |
-|---|-----------|--------|-------------|-----------|
-| 1 | Scheduled Task Created | [T1053.005](https://attack.mitre.org/techniques/T1053/005/) | Sysmon EID 1 | `schtasks.exe` invoked with `/create` |
-| 2 | Local Account Created | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) | Security EID 4720 | A new local user account appears |
-| 3 | Account Discovery Burst | [T1087.001](https://attack.mitre.org/techniques/T1087/001/) | Sysmon EID 1 | 3+ recon tools in a 5-minute window |
+| # | Detection | ATT&CK | Data source | Severity | Status |
+|---|-----------|--------|-------------|----------|--------|
+| 1 | Scheduled Task Created | [T1053.005](https://attack.mitre.org/techniques/T1053/005/) | Sysmon EID 1 | Medium | :white_check_mark: Validated |
+| 2 | Local Account Created | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) | Security EID 4720 | High | :white_check_mark: Validated |
+| 3 | Account Discovery **Burst** | [T1087.001](https://attack.mitre.org/techniques/T1087/001/) | Sysmon EID 1 | Medium | :white_check_mark: Validated |
 
-**Detection 3 is the one worth reading.** A single `net user` or `whoami` is
-ordinary administration and should never alert. The detection keys on the
-*burst* — several distinct discovery tools (`net.exe`, `net1.exe`, `quser.exe`,
-`whoami.exe`) run close together — which is what enumeration actually looks like.
-Alerting on the pattern instead of the command is the difference between a signal
-an analyst keeps and one they mute.
+**The detection worth reading is #3.** A single `net user` or `whoami` is ordinary
+administration and should never alert. This rule keys on the *burst*  -  several
+distinct discovery tools (`net.exe`, `net1.exe`, `quser.exe`, `whoami.exe`) run
+inside a 5-minute window  -  which is what enumeration actually looks like:
 
-Full write-ups, including validation output, are in
-[`docs/03-detections.md`](docs/03-detections.md).
+```spl
+index=main EventCode=1
+  (Image="*\\net.exe" OR Image="*\\net1.exe"
+   OR Image="*\\quser.exe" OR Image="*\\whoami.exe")
+| bin _time span=5m
+| stats dc(Image) AS distinct_tools count AS runs
+        values(CommandLine) AS commands by _time host
+| where runs>=3
+```
+
+Alerting on the *pattern* instead of the command is the difference between an alert
+an analyst keeps and one they mute. Per-detection logic, validation output, and
+tuning notes: [`docs/03-detections.md`](docs/03-detections.md).
 
 ---
 
 ## Dashboard
 
 A monitoring dashboard ([`dashboards/detection_lab.xml`](dashboards/detection_lab.xml))
-sits on top of the detections:
+sits on top of the detections, with six panels:
 
-- Ingest health — total events, process creations, detection hits
-- Sysmon telemetry volume over time, by event type
-- A live panel per detection
-- Top parent/child process relationships (a hunting aid)
-
----
-
-## Repository layout
-
-```
-.
-├── README.md
-├── docs/
-│   ├── 01-architecture.md      # data flow, components, design choices
-│   ├── 02-lab-setup.md         # how the lab is built, step by step
-│   ├── 03-detections.md        # each detection: logic, ATT&CK, validation
-│   └── 04-roadmap.md           # planned next phases
-├── detections/
-│   ├── savedsearches.conf      # the Splunk alert objects
-│   ├── T1053.005-scheduled-task-created.spl
-│   ├── T1136.001-local-account-created.spl
-│   └── T1087.001-account-discovery-burst.spl
-├── dashboards/
-│   └── detection_lab.xml       # Simple XML dashboard
-└── config/
-    ├── windows-forwarder-inputs.conf
-    └── sysmon-config-notes.md
-```
+- **Ingest health**  -  total events, process creations, detection hits
+- **Sysmon telemetry volume** over time, by event type
+- **One live panel per detection** (T1053.005 / T1136.001 / T1087.001)
+- **Top parent -> child process pairs** (a threat-hunting aid)
 
 ---
 
-## Status & roadmap
+## Key Windows / Sysmon events used
 
-**Working today:** the full pipeline (Sysmon → forwarder → Splunk), three
-validated detections, and the monitoring dashboard.
-
-**Planned next** (see [`docs/04-roadmap.md`](docs/04-roadmap.md)):
-
-- Attacker-driven phase from Kali on an isolated segment (credential access,
-  remote enumeration) to add network- and authentication-based detections
-  (e.g. T1110 Brute Force on Security EID 4625).
-- A tuning pass: baseline normal activity and measure/trim false positives.
-- Converting the detections toward [Sigma](https://github.com/SigmaHQ/sigma) so
-  they are portable to other SIEMs.
-- An incident-response walkthrough: take one alert and investigate it end to end.
+| Event ID | Source | Why it matters |
+|----------|--------|----------------|
+| 1 | Sysmon | Process creation  -  backbone of the task + discovery detections |
+| 3 | Sysmon | Network connection  -  for the planned attacker phase |
+| 11 | Sysmon | File creation |
+| 4720 | Security | A local account was created |
+| 4625 | Security | Failed logon  -  for the planned brute-force detection |
 
 ---
 
-## Why this project
+## Build it yourself
 
-Detection engineering and incident response roles ask the same underlying
-question: *can you take a known adversary behavior, find the evidence it leaves,
-and write something that catches it without drowning the analyst in noise?*
-This lab is a place to practice exactly that, with every detection backed by a
-technique I actually executed and watched land in Splunk.
+Full step-by-step in [`docs/02-lab-setup.md`](docs/02-lab-setup.md). In short:
+
+1. Install **Sysmon** (SwiftOnSecurity config) on the Windows VM.
+2. Run **Splunk 9.3** in Docker with named volumes; enable the 9997 receiver.
+3. Install the **Universal Forwarder**, point it at the host, add the Sysmon input.
+4. Install **Atomic Red Team**; snapshot the VM before testing.
+5. Execute techniques, confirm telemetry, and load the detections + dashboard.
+
+---
+
+## Roadmap
+
+- [x] Pipeline: Sysmon -> Universal Forwarder -> Splunk
+- [x] 3 validated ATT&CK detections + monitoring dashboard
+- [ ] **Attacker phase** from Kali on an isolated segment  -  brute force (T1110 / Security 4625), network discovery (T1046)
+- [ ] **Tuning pass**  -  baseline normal activity, measure and trim false positives
+- [ ] Port detections to [Sigma](https://github.com/SigmaHQ/sigma) for SIEM portability
+- [ ] Incident-response walkthrough: take one alert and investigate end to end
+
+Details: [`docs/04-roadmap.md`](docs/04-roadmap.md)
+
+---
+
+## Author
+
+**Farhan Roshan**  -  B.S. Information Technology (Cybersecurity), George Mason University
+Focus: detection engineering, SOC operations, and digital forensics (DFIR).
+
+GitHub: [@farhanroshan-tech](https://github.com/farhanroshan-tech)
+
+<sub>Lab built on free / open-source tools. All attacks are run only against VMs inside an isolated lab environment.</sub>
