@@ -1,0 +1,71 @@
+<dashboard theme="dark">
+  <label>Windows Endpoint Detection Lab</label>
+  <description>Sysmon and Windows Security telemetry with ATT&amp;CK-mapped detections</description>
+  <row>
+    <panel>
+      <title>Events ingested</title>
+      <single>
+        <search><query>index=main | stats count</query><earliest>-24h</earliest><latest>now</latest></search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Process creations</title>
+      <single>
+        <search><query>index=main EventCode=1 | stats count</query><earliest>-24h</earliest><latest>now</latest></search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Detection hits</title>
+      <single>
+        <search><query>index=main (EventCode=4720) OR (EventCode=1 Image="*\\schtasks.exe" CommandLine="*/create*") | stats count</query><earliest>-24h</earliest><latest>now</latest></search>
+        <option name="drilldown">none</option>
+        <option name="useColors">1</option>
+        <option name="rangeColors">["0x53a051","0xdc4e41"]</option>
+        <option name="rangeValues">[0]</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Sysmon telemetry volume by event type</title>
+      <chart>
+        <search><query>index=main sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational" | timechart span=15m count by EventCode</query><earliest>-24h</earliest><latest>now</latest></search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.legend.placement">right</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>T1053.005 - Scheduled Task Created</title>
+      <table>
+        <search><query>index=main EventCode=1 Image="*\\schtasks.exe" CommandLine="*/create*" | table _time host User ParentImage CommandLine | sort -_time</query><earliest>-24h</earliest><latest>now</latest></search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>T1136.001 - Local Account Created</title>
+      <table>
+        <search><query>index=main EventCode=4720 | eval accounts=mvjoin(Account_Name, " then ") | table _time host accounts | sort -_time</query><earliest>-24h</earliest><latest>now</latest></search>
+      </table>
+    </panel>
+    <panel>
+      <title>T1087.001 - Account Discovery Burst</title>
+      <table>
+        <search><query>index=main EventCode=1 (Image="*\\net.exe" OR Image="*\\net1.exe" OR Image="*\\quser.exe" OR Image="*\\whoami.exe") | bin _time span=5m | stats dc(Image) AS tools count AS runs by _time host | where runs&gt;=3 | sort -_time</query><earliest>-24h</earliest><latest>now</latest></search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Top parent and child process pairs</title>
+      <table>
+        <search><query>index=main EventCode=1 | stats count by ParentImage Image | sort -count | head 20</query><earliest>-24h</earliest><latest>now</latest></search>
+      </table>
+    </panel>
+  </row>
+</dashboard>
